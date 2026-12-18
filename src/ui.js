@@ -3,6 +3,7 @@ import { escapeHtml, limitTextLength, validateInput, showMessage } from './utils
 import {
     ENGINES,
     ENGINE_LABELS,
+    canTry4O2,
     describeTranslationError,
     hasDeepSeekCredentials,
     mitraBlockedByDeployment,
@@ -238,6 +239,10 @@ function updateEngineHint() {
         hint.textContent = 'MITRA 需先部署 Worker 中转';
         return;
     }
+    if (canTry4O2(request)) {
+        hint.textContent = '4O2 · 翻译时原文可能发往多家服务商';
+        return;
+    }
     hint.textContent = hasDeepSeekCredentials() ? 'DeepSeek · 已配置' : 'DeepSeek · 待配置密钥';
 }
 
@@ -376,6 +381,7 @@ function updateCharCount() {
         sourceTextArea.value = limited.text;
     }
 
+    updateEngineHint();
     charCount.textContent = `${limited.length} / 5000`;
     if (limited.truncated) {
         charCount.style.color = '#e74c3c';

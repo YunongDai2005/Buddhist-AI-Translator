@@ -1,4 +1,4 @@
-import { API_CONFIG, languageMap, translationCache, MAX_CACHE_SIZE, getProxyURL, hasProxyURL } from './config.js';
+import { API_CONFIG, MITRA_ONLY_PROXY, languageMap, translationCache, MAX_CACHE_SIZE, getProxyURL, hasProxyURL } from './config.js';
 import { getLanguageLabel } from './languages.js';
 import { removeQuotes } from './utils.js';
 import { buildStyleDirectives, buildStyleInstruction, fidelityRules, multiWitnessRule, normalizeStyle } from './style.js';
@@ -191,6 +191,29 @@ export function describeTranslationError(error) {
     return 'AI 翻译暂时不可用，已使用内置模式。';
 }
 
+export function canTry4O2({ sourceLang, targetLang, text }) {
+    const proxy = getProxyURL();
+    return (!proxy || proxy === MITRA_ONLY_PROXY) && !API_CONFIG.apiKey?.trim()
+        && !canUseMitra(sourceLang, targetLang, text);
+}
+
+async function trySharedTranslation(prompt) {
+    const task = '你是佛教文献翻译专家，提供准确、简洁的翻译。';
+    if (new TextEncoder().encode(JSON.stringify([task, prompt])).length > 16_384) return;
+
+    try {
+        const signal = AbortSignal.timeout(12_000);
+        const { ask } = await Promise.race([
+            import('https://4o2.org/4o2.mjs'),
+            new Promise((_, reject) => signal.addEventListener('abort', reject, { once: true }))
+        ]);
+        const { outputText } = await ask(task, prompt, { signal });
+        return removeQuotes(outputText).trim();
+    } catch {
+        // 共享服务不可用时沿用缺密钥提示，不重试。
+    }
+}
+
 // DeepSeek API 翻译（支持直连和代理模式）
 export async function translateWithDeepSeek(text, sourceLang, targetLang, options = {}) {
     const proxyURL = getProxyURL();
@@ -213,7 +236,13 @@ export async function translateWithDeepSeek(text, sourceLang, targetLang, option
         return translationCache.get(cacheKey);
     }
 
-    if (!useProxy && !apiKey) {
+    const shared = canTry4O2({ sourceLang, targetLang, text });
+    if (shared || (!useProxy && !apiKey)) {
+        if (shared) {
+            const prompt = createTranslationPrompt(text, sourceLang, targetLang, options);
+            const result = await trySharedTranslation(prompt);
+            if (result) return result;
+        }
         throw new Error('API密钥未配置');
     }
 
@@ -499,10 +528,11 @@ export async function translateText(request) {
         return { text, engine, fromCache: false, lexiconTerms };
     }
 
+    const provider = canTry4O2({ sourceLang, targetLang, text: combined }) ? '4O2' : engine;
     const text = await translateWithDeepSeek(combined, sourceLang, targetLang, {
         style,
         lexiconContext,
         cacheVariant
     });
-    return { text, engine, fromCache: false, lexiconTerms };
+    return { text, engine: provider, fromCache: false, lexiconTerms };
 }

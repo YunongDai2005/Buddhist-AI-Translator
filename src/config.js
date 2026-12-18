@@ -9,6 +9,8 @@ function readStored(key) {
     }
 }
 
+export const MITRA_ONLY_PROXY = 'https://buddhist-translator-api.lqsxianren.workers.dev';
+
 // API 配置
 export const API_CONFIG = {
     provider: 'deepseek',
@@ -27,7 +29,7 @@ export const API_CONFIG = {
      * 「配置API」按钮因此变成纯可选项——只有译入文言文这类 MITRA 不受理的
      * 语种对，才需要用户自带 DeepSeek 密钥。
      */
-    proxyURL: 'https://buddhist-translator-api.lqsxianren.workers.dev',
+    proxyURL: MITRA_ONLY_PROXY,
     proxyURLOverride: readStored(PROXY_STORAGE_KEY)
 };
 
